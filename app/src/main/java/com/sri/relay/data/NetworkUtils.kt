@@ -1,12 +1,17 @@
 package com.sri.relay.data
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -23,6 +28,57 @@ object NetworkUtils {
                     connectivityManager.unregisterNetworkCallback(callback)
                 }
             } catch (_: Exception) {}
+        }
+    }
+
+    fun hasLocationPermission(context: Context): Boolean {
+        val fineLocation = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseLocation = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return fineLocation || coarseLocation
+    }
+
+    fun isLocationEnabled(context: Context): Boolean {
+        val locationManager =
+            context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                ?: return false
+        return locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+    }
+
+    /**
+     * Scans for available nearby Wi-Fi SSIDs using WifiManager.
+     */
+    @Suppress("DEPRECATION", "MissingPermission")
+    fun scanWifiNetworks(context: Context): List<String> {
+        val wifiManager =
+            context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                ?: return emptyList()
+
+        return try {
+            try {
+                wifiManager.startScan()
+            } catch (_: Exception) {}
+
+            val results = try {
+                wifiManager.scanResults
+            } catch (_: Exception) {
+                null
+            } ?: emptyList()
+
+            results
+                .mapNotNull { it.SSID }
+                .filter { it.isNotBlank() && !it.contains("\u0000") && it != "Sri-ESP32-Setup" }
+                .distinct()
+                .sorted()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            emptyList()
         }
     }
 

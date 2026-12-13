@@ -16,6 +16,8 @@ import retrofit2.HttpException
 data class SettingsUiState(
     val ssid: String = "",
     val password: String = "",
+    val availableNetworks: List<String> = emptyList(),
+    val isScanning: Boolean = false,
     val isLoading: Boolean = false,
     val successMessage: String? = null,
     val errorMessage: String? = null
@@ -26,12 +28,52 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
+    init {
+        scanWifiNetworks()
+    }
+
     fun updateSsid(ssid: String) {
         _state.update { it.copy(ssid = ssid, errorMessage = null, successMessage = null) }
     }
 
     fun updatePassword(password: String) {
         _state.update { it.copy(password = password, errorMessage = null, successMessage = null) }
+    }
+
+    fun scanWifiNetworks() {
+        val app = getApplication<Application>()
+        if (!NetworkUtils.hasLocationPermission(app)) {
+            _state.update {
+                it.copy(
+                    errorMessage = "Location permission is required to scan Wi-Fi networks. Please grant permission.",
+                    isScanning = false
+                )
+            }
+            return
+        }
+        if (!NetworkUtils.isLocationEnabled(app)) {
+            _state.update {
+                it.copy(
+                    errorMessage = "Location (GPS) is turned OFF. Please turn ON Location in phone settings to scan Wi-Fi networks.",
+                    isScanning = false
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _state.update { it.copy(isScanning = true, errorMessage = null) }
+            val networks = NetworkUtils.scanWifiNetworks(app)
+            _state.update { current ->
+                val newSsid = if (current.ssid.isEmpty() && networks.isNotEmpty()) networks.first() else current.ssid
+                current.copy(
+                    availableNetworks = networks,
+                    ssid = newSsid,
+                    isScanning = false,
+                    errorMessage = if (networks.isEmpty()) "No nearby Wi-Fi networks detected. Ensure Wi-Fi is enabled." else null
+                )
+            }
+        }
     }
 
     fun configureWifi(ssid: String = _state.value.ssid, password: String = _state.value.password) {

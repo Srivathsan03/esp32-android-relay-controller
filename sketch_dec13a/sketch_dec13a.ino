@@ -84,6 +84,7 @@ void setupRoutes() {
 
     // Save credentials
     preferences.begin("wifi", false);
+    preferences.clear();
     preferences.putString("ssid", newSSID);
     preferences.putString("password", newPassword);
     preferences.end();
